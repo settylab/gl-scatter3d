@@ -55,6 +55,7 @@ Constructs a scatter plot with the given parameters.  `options` is an object wit
 * `size` The size of each point, or specified per-point using an array.  In orthographic, this is in screen coordinates, or in perspective this is in world coordinates. Default is `0.1`
 * `orthographic` A flag, which if set to `true` causes the points to be drawn without perspective scaling.
 * `lineWidth` the width of the outline (set to 0 for no outline) Default is `0`
+* `markerRender` how circle glyphs (`●` and `○`) are drawn. `'glyph'` draws a vectorized glyph mesh. `'disc'` draws one point sprite per point, in orthographic mode, for symbols `●` and `○` without axis projection or angle, and falls back to glyphs otherwise. `'auto'` is the same as `'disc'`. Default is `'glyph'`
 * `lineColor` the color of the outline for each marker
 * `font` the font used for drawing the glyphs (default `normal`)
 * `angle` an angle to rotate the glyphs by in radians (default `0`)
