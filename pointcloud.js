@@ -678,12 +678,13 @@ proto._discLineHalf = function(pixelRatio) {
   return 0.5 * this.lineWidth * pixelRatio
 }
 
-function drawDisc(points, camera, pixelRatio, pick, hard) {
+function drawDisc(points, camera, pixelRatio, pick, hard, oitShader, oit) {
   var gl = points.gl
   var set = points.discCur
-  var shader = pick ? set.pickShader : set.shader
+  var shader = oitShader || (pick ? set.pickShader : set.shader)
   var uniforms = shader.uniforms
   shader.bind()
+  if(oit) setOITUniforms(shader, oit)
   uniforms.model      = camera.model      || IDENTITY
   uniforms.view       = camera.view       || IDENTITY
   uniforms.projection = camera.projection || IDENTITY
@@ -819,7 +820,34 @@ function setOITUniforms(shader, oit) {
   }
 }
 
+// The disc shaders for the OIT passes: the disc vertex shader plus the view depth, and the OIT fragment shader
+function getOITDiscShader(gl, o, outline) {
+  var entry = shaders.oitCacheEntry(gl)
+  var key = 'disc-' + (outline ? 'o-' : 'p-') + (o.pass === 0 ? '0' : [o.pass, o.K, o.anchored ? 1 : 0, o.mrt ? 1 : 0].join('-'))
+  if(!entry.map[key]) {
+    var vert = discVert(outline)
+    var anchor = '    interpColor = color;'
+    if(vert.indexOf(anchor) < 0 || vert.indexOf('varying float vA;') < 0) throw new Error('oit: cannot patch disc vertex shader')
+    vert = vert.replace('varying float vA;', 'varying float vA;\nvarying float oitZ;')
+               .replace(anchor, anchor + '\n    oitZ = (view * (model * vec4(position, 1.0))).z;')
+    var frag = shaders.oitFragSrc({pass: o.pass, K: o.K, anchored: o.anchored, mrt: o.mrt, disc: true, outline: outline})
+    var shader = createShaderWrapper(gl, {vertex: vert, fragment: frag})
+    var attr = shader.attributes
+    attr.position.location = 0
+    attr.color.location = 1
+    attr.size.location = 2
+    attr.id.location = 3
+    if(outline && attr.lineColor) attr.lineColor.location = 4
+    entry.map[key] = shader
+  }
+  return entry.map[key]
+}
+
 proto.drawOIT = function(camera, oit) {
+  if(this.discActive) {
+    if(this.hasAlpha) drawDisc(this, camera, this.pixelRatio, false, false, getOITDiscShader(this.gl, oit, this.discOutline), oit)
+    return
+  }
   var sh = shaders.getOITShaders(this.gl, oit)
   var shader = this.useOrtho ? sh.ortho : sh.perspective
   drawFull(shader, sh.project, this, camera, this.pixelRatio, true, false, oit)
