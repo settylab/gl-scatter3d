@@ -974,6 +974,11 @@ proto.pick = function(selected) {
   if(selected.id !== this.pickId) {
     return null
   }
+  // A cloud that is never picked gives no hit. Nor does one with more points than the 24 bits of the point index
+  // in the pick buffer can tell apart (the last value means none): its ids would name other points
+  if(this.noPick || this.pointCount > 16777215) {
+    return null
+  }
   var x = selected.value[2] + (selected.value[1]<<8) + (selected.value[0]<<16)
   if(x >= this.pointCount || x < 0) {
     return null
@@ -1123,6 +1128,9 @@ proto.update = function(options) {
 
   //Set dirty flag
   this.dirty = true
+
+  // A cloud that is never picked (hoverinfo 'skip'). The scene draws no pick pass when no object can be picked.
+  if('pick' in options) this.noPick = options.pick === false
 
   //Create new buffers
   var points = options.position
