@@ -362,6 +362,7 @@ function discVert(outline) {
     'uniform vec2 screenSize;',
     'uniform vec3 clipBounds[2];',
     'uniform float highlightScale, pixelRatio, unitA, unitB, lineHalf;',
+    'uniform float opacity, lodK;',
     'uniform vec2 unitCenter;',
     'uniform vec4 highlightId;',
     'varying vec4 interpColor;',
@@ -369,11 +370,22 @@ function discVert(outline) {
     'varying float vA;',
     'varying float vB;',
     'varying float vHalf;',
+    'varying vec2 vDense;',
+    // A preview draws every lodK-th disc. A translucent disc then stands for lodK discs: its alpha a becomes
+    // 1 - (1 - a)^lodK, the cover of lodK discs on one pixel. The factor is 1 for a disc of alpha 1 and for a full draw.
+    'float lodDense(float alpha) {',
+    '  float a = alpha * opacity;',
+    '  if (lodK > 1.0 && a > 0.0 && a < 1.0) {',
+    '    return (1.0 - pow(1.0 - a, lodK)) / a;',
+    '  }',
+    '  return 1.0;',
+    '}',
     'void main() {',
     '  if (outOfRange(clipBounds[0], clipBounds[1], position)) {',
     '    gl_Position = vec4(0, 0, 0, 0);',
     '    gl_PointSize = 1.0;',
     '    vA = -1.0; vB = 0.0; vHalf = 1.0;',
+    '    vDense = vec2(1.0);',
     '  } else {',
     '    float scale = pixelRatio;',
     '    if (distance(highlightId.bgr, id.bgr) < 0.001) {',
@@ -387,9 +399,13 @@ function discVert(outline) {
     '    vHalf = vB + lineHalf + 1.0;',
     '    gl_PointSize = 2.0 * vHalf;',
     '    interpColor = color;',
+    '    vDense = vec2(lodDense(color.a), 1.0);',
+    '    interpColor.a *= vDense.x;',
     '    pickId = id;',
     '#ifdef OUTLINE',
     '    interpLine = lineColor;',
+    '    vDense.y = lodDense(lineColor.a);',
+    '    interpLine.a *= vDense.y;',
     '#endif',
     '  }',
     '}'
@@ -405,6 +421,7 @@ function discFrag(outline) {
     'varying float vA;',
     'varying float vB;',
     'varying float vHalf;',
+    'varying vec2 vDense;',
     '#ifdef OUTLINE',
     'varying vec4 interpLine;',
     '#endif',
@@ -413,11 +430,12 @@ function discFrag(outline) {
     '  float cf = hardEdge > 0.5 ? step(d, vB) * step(vA, d)',
     '                            : clamp(vB - d + 0.5, 0.0, 1.0) * clamp(d - vA + 0.5, 0.0, 1.0);',
     '  if (interpColor.a * opacity == 0.) cf = 0.;',
-    '  vec4 c = interpColor * (opacity * cf);',
+    // (the vertex shader made the alpha of a thinned translucent disc denser; the color takes the same factor)
+    '  vec4 c = vec4(interpColor.rgb * vDense.x, interpColor.a) * (opacity * cf);',
     '#ifdef OUTLINE',
     '  float e = min(abs(d - vB), vA < 0.0 ? 1e6 : abs(d - vA));',   // outer edge, plus the inner edge of a ring
     '  float cl = hardEdge > 0.5 ? step(e, lineHalf) : clamp(lineHalf - e + 0.5, 0.0, 1.0);',
-    '  c = c * (1.0 - cl) + interpLine * (opacity * cl);',
+    '  c = c * (1.0 - cl) + vec4(interpLine.rgb * vDense.y, interpLine.a) * (opacity * cl);',
     '  if (cf + cl <= 0.0) discard;',
     '#else',
     '  if (cf <= 0.0) discard;',
@@ -762,6 +780,8 @@ function drawDisc(points, camera, pixelRatio, pick, hard) {
     vao = lod.vao
     count = lod.count
   }
+  // the thinned discs are drawn denser, see lodDense in the vertex shader
+  uniforms.lodK = lod ? points.lodStride : 1
   vao.bind()
   vao.draw(gl.POINTS, count)
   if(rimPass) {
