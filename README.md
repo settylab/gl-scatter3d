@@ -73,6 +73,9 @@ Updates the scatter plot object.  The parameter `options` has the same propertie
 
 ### Properties
 
+#### `points.lodStride`
+With a value k above 1, the disc markers (`markerRender: 'disc'`) are drawn thinned: index 0, k, 2k, ... of the points, through an index buffer. The pick pass always draws every point. A translucent disc of a thinned draw gets the alpha `1 - (1 - a)^k` in place of `a`, the cover of the `k` discs it stands for on one pixel, so that the preview is as dense as the full picture. This is an estimate: it holds where the discs left out lie like the discs kept. A disc of alpha 1 does not change. 0 (default) draws every point. `points.lodPoints()` returns the number of discs that can be thinned (0 when the markers are glyphs). A scene uses this for a preview while the camera moves (gl-plot3d `scene.lod`).
+
 #### `points.opacity`
 The opacity of the point set (default 1)
 
